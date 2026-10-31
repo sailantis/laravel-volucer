@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sailantis\LaravelVolucer;
 
 use Illuminate\Http\Request as LaravelRequest;
+use Illuminate\Http\UploadedFile;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Volucer\Request as VolucerRequest;
 
@@ -108,7 +109,7 @@ final class RequestFactory
             $request->method,
             [],
             self::cookies($request->header('Cookie') ?? ''),
-            [],
+            self::uploadedFiles($request),
             $server,
             $request->body,
         );
@@ -125,22 +126,116 @@ final class RequestFactory
     }
 
     /**
+     * The uploaded files, translated out of the SDK's `$_FILES` shape.
+     *
+     * `FileBag` already does the translation, and accepts a raw `$_FILES` array, so this is a
+     * pass-through — but it is spelled out rather than inlined because the *shape* is the point:
+     * `$_FILES` is transposed (`$_FILES['a']['name']['b']` for `a[b]`), `FileBag` understands
+     * that, and hand-building `UploadedFile` objects here would mean re-deriving it wrongly.
+     *
+     * A `multipart/form-data` request now reaches this, which it did not before the SDK parsed
+     * multipart itself.
+     *
+     * @return array<string, mixed>
+     */
+    private static function uploadedFiles(VolucerRequest $request): array
+    {
+        $files = $request->files();
+        if ($files === []) {
+            return [];
+        }
+
+        // **`test = true`, because this is not a SAPI upload.** `UploadedFile::isValid()` asks
+        // `is_uploaded_file()` when `test` is false, and that returns false for any file a
+        // worker wrote — so without this flag every upload would be "invalid" and `move()`
+        // would throw. `test = true` is what Laravel's own `UploadedFile::fake()` and the
+        // framework test client use for exactly this reason.
+        //
+        // The consequence is deliberate and documented: `isValid()` no longer proves the file
+        // came from an upload. An application that relies on that as a security property must
+        // call `Volucer\Uploads::move()`, which is the same in both modes.
+        $converted = [];
+        foreach ($files as $field => $entry) {
+            $converted[$field] = self::asTestFile($entry);
+        }
+
+        return $converted;
+    }
+
+    /**
+     * Mark every leaf of a `$_FILES` tree as a test file so it does not consult `is_uploaded_file()`.
+     *
+     * Two things have to be true, and missing either one is silent:
+     *
+     * 1. **The object is built with `test = true`.** `isValid()` calls `is_uploaded_file()`
+     *    otherwise, and that returns false for any file a worker wrote.
+     * 2. **The object is an `Illuminate\Http\UploadedFile`, not the Symfony base class.**
+     *    `Illuminate\Http\Request::createFromBase()` calls
+     *    `UploadedFile::createFromBase($file, $test = false)`, which *rebuilds* any file that is
+     *    not already an instance of Laravel's class — and rebuilds it with `test = false`. A
+     *    Symfony `UploadedFile` therefore loses the flag between here and the application, which
+     *    is a failure that only shows up when something calls `isValid()` or `move()`.
+     *
+     * `FileBag` is happy with either class, which is why nothing complains on the way in.
+     *
+     * @param mixed $entry
+     * @return mixed
+     */
+    private static function asTestFile($entry)
+    {
+        if (!is_array($entry)) {
+            return $entry;
+        }
+
+        // A leaf has all six keys with scalar values; anything else is a nested group.
+        if (isset($entry['tmp_name'], $entry['name'], $entry['error'], $entry['size'])
+            && !is_array($entry['tmp_name'])) {
+            /** @var string $tmp */
+            $tmp = (string) $entry['tmp_name'];
+            /** @var string $name */
+            $name = (string) $entry['name'];
+            /** @var string $type */
+            $type = (string) ($entry['type'] ?? '');
+            /** @var int $error */
+            $error = (int) $entry['error'];
+
+            return new UploadedFile($tmp, $name, $type, $error, true);
+        }
+
+        $out = [];
+        foreach ($entry as $key => $value) {
+            $out[$key] = self::asTestFile($value);
+        }
+
+        return $out;
+    }
+
+    /**
      * The parsed body, for the media types a PHP SAPI would populate `$_POST` from.
      *
-     * Only `application/x-www-form-urlencoded`. `multipart/form-data` is deliberately **not**
-     * parsed: the server has consumed the request, so the boundary is the only thing left, and a
-     * truncated set of files is worse than none — an application cannot tell it from "the client
-     * sent nothing". Uploads want the `upstream` backend.
+     * Both are handled, by different routes: a urlencoded body is parsed here, while
+     * `multipart/form-data` is taken from the SDK's already-parsed `post` array. Re-parsing the
+     * raw body for multipart would be wrong twice over — the SDK streamed each file part to disk
+     * as it arrived, and `$request->body` may be large.
      *
      * @return array<string, mixed>|null
      */
     public static function parsedBody(VolucerRequest $request): ?array
     {
+        $contentType = strtolower(trim(explode(';', $request->contentType() ?? '')[0]));
+
+        if ($contentType === 'multipart/form-data') {
+            $post = $request->post();
+
+            // `null` rather than `[]`: Symfony distinguishes "no parsed body" from "an empty one",
+            // and a multipart form with no text fields is the former — its files arrive through
+            // the `files` argument instead.
+            return $post === [] ? null : $post;
+        }
+
         if ($request->body === '') {
             return null;
         }
-
-        $contentType = strtolower(trim(explode(';', $request->contentType() ?? '')[0]));
 
         if ($contentType !== 'application/x-www-form-urlencoded') {
             return null;

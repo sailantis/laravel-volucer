@@ -36,6 +36,8 @@ final class RequestFactoryTest extends TestCase
             scriptFilename: $overrides['scriptFilename'] ?? '/srv/app/public/index.php',
             https: $overrides['https'] ?? false,
             body: $overrides['body'] ?? '',
+            post: $overrides['post'] ?? [],
+            files: $overrides['files'] ?? [],
         );
     }
 
@@ -156,5 +158,98 @@ final class RequestFactoryTest extends TestCase
 
         self::assertSame('10.1.2.3', $this->factory->create($request)->ip());
         self::assertSame('203.0.113.9', $this->factory->create($request, ['10.1.2.3'])->ip());
+    }
+
+    /**
+     * A multipart upload reaches `$request->files()`, `$request->post()` and `$request->allFiles()`.
+     *
+     * The interesting assertion is not that the file is there — it is that the file is *usable*.
+     * `is_uploaded_file()` returns `false` for anything a worker wrote, so a `UploadedFile`
+     * built with `test = false` has `isValid() === false` and a `move()` that throws. This test
+     * exists because that failure is silent until an application tries to store the upload.
+     */
+    public function test_a_multipart_upload_reaches_the_request_and_is_usable(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'lvup');
+        self::assertIsString($path);
+        file_put_contents($path, 'FILEBYTES');
+
+        $request = self::request([
+            'method' => 'POST',
+            'uri' => '/upload',
+            'headers' => ['Host' => 'example.test', 'Content-Type' => 'multipart/form-data; boundary=X'],
+            'body' => "--X\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nA title\r\n"
+                . "--X\r\nContent-Disposition: form-data; name=\"doc\"; filename=\"a.txt\"\r\n"
+                . "Content-Type: text/plain\r\n\r\nFILEBYTES\r\n--X--\r\n",
+            'post' => ['title' => 'A title'],
+            'files' => ['doc' => [
+                'name' => 'a.txt',
+                'full_path' => 'a.txt',
+                'type' => 'text/plain',
+                'tmp_name' => $path,
+                'error' => UPLOAD_ERR_OK,
+                'size' => 9,
+            ]],
+        ]);
+
+        $laravel = $this->factory->create($request);
+
+        self::assertSame(['title' => 'A title'], $laravel->request->all(), 'the text field reaches $request->request');
+        self::assertTrue($laravel->hasFile('doc'), 'the upload reaches $request->files()');
+
+        $file = $laravel->file('doc');
+        self::assertSame('a.txt', $file->getClientOriginalName());
+        self::assertSame(9, $file->getSize());
+
+        // The point: usable, not merely present.
+        self::assertTrue(
+            $file->isValid(),
+            'isValid() is true for a worker upload, which requires the test flag since '
+            . 'is_uploaded_file() refuses anything PHP did not receive through a SAPI',
+        );
+
+        $destination = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'lvup-moved-' . bin2hex(random_bytes(6));
+        $file->move(dirname($destination), basename($destination));
+        self::assertSame('FILEBYTES', file_get_contents($destination), 'move() stores the client bytes');
+
+        @unlink($destination);
+        @unlink($path);
+    }
+
+    /**
+     * A multipart request's files are keyed by field, including the transposed `a[b]` shape.
+     *
+     * `$_FILES['a']['name']['b']` is not `$_FILES['a']['b']['name']`, and a bridge that gets this
+     * wrong puts the file at the wrong key — which an application reads as "the field is empty".
+     */
+    public function test_a_bracketed_upload_field_is_nested_the_way_php_nests_it(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'lvup');
+        self::assertIsString($path);
+        file_put_contents($path, 'BYE');
+
+        $request = self::request([
+            'method' => 'POST',
+            'uri' => '/upload',
+            'headers' => ['Host' => 'example.test', 'Content-Type' => 'multipart/form-data; boundary=X'],
+            'body' => '',
+            'post' => [],
+            'files' => ['a' => [
+                'name' => ['b' => 'y.txt'],
+                'full_path' => ['b' => 'y.txt'],
+                'type' => ['b' => 'text/plain'],
+                'tmp_name' => ['b' => $path],
+                'error' => ['b' => UPLOAD_ERR_OK],
+                'size' => ['b' => 3],
+            ]],
+        ]);
+
+        $files = $this->factory->create($request)->allFiles();
+
+        self::assertArrayHasKey('a', $files);
+        self::assertArrayHasKey('b', $files['a']);
+        self::assertSame('y.txt', $files['a']['b']->getClientOriginalName());
+
+        @unlink($path);
     }
 }
