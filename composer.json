@@ -3,9 +3,10 @@
     "description": "Run a Laravel application on volucer's persistent worker protocol.",
     "type": "library",
     "license": "MIT",
+    "keywords": ["volucer", "laravel", "worker", "application-server", "php-fpm"],
     "require": {
         "php": ">=8.2",
-        "sailantis/volucer-worker": "dev-main",
+        "sailantis/volucer-worker": "^0.4.2",
         "illuminate/contracts": "^11.0 || ^12.0",
         "illuminate/http": "^11.0 || ^12.0",
         "illuminate/routing": "^11.0 || ^12.0"
@@ -15,7 +16,13 @@
         "phpunit/phpunit": "^10.5"
     },
     "repositories": [
-        { "type": "path", "url": "../volucer-php-sdk" }
+        {
+            "type": "path",
+            "url": "../volucer-php-sdk",
+            "options": {
+                "versions": { "sailantis/volucer-worker": "0.4.2" }
+            }
+        }
     ],
     "minimum-stability": "dev",
     "prefer-stable": true,
@@ -26,5 +33,14 @@
         "psr-4": { "Sailantis\\LaravelVolucer\\Tests\\": "tests/" }
     },
     "config": { "sort-packages": true },
-    "scripts": { "test": "phpunit" }
+    "scripts": { "test": "phpunit" },
+    "support": {
+        "issues": "https://github.com/sailantis/laravel-volucer/issues",
+        "source": "https://github.com/sailantis/laravel-volucer"
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "0.4.x-dev"
+        }
+    }
 }
