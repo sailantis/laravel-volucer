@@ -6,7 +6,7 @@
     "keywords": ["volucer", "laravel", "worker", "application-server", "php-fpm"],
     "require": {
         "php": ">=8.2",
-        "sailantis/volucer-worker": "^0.4.2",
+        "sailantis/volucer-worker": "^0.5",
         "illuminate/contracts": "^11.0 || ^12.0",
         "illuminate/http": "^11.0 || ^12.0",
         "illuminate/routing": "^11.0 || ^12.0"
@@ -20,7 +20,7 @@
             "type": "path",
             "url": "../volucer-php-sdk",
             "options": {
-                "versions": { "sailantis/volucer-worker": "0.4.2" }
+                "versions": { "sailantis/volucer-worker": "0.5.0" }
             }
         }
     ],

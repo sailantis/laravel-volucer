@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "76560360c3fb5dff5b1db536e7ce494b",
+    "content-hash": "2a749eb924da92894870eea770d84bdc",
     "packages": [
         {
             "name": "brick/math",
@@ -3104,11 +3104,11 @@
         },
         {
             "name": "sailantis/volucer-worker",
-            "version": "0.4.2",
+            "version": "0.5.0",
             "dist": {
                 "type": "path",
                 "url": "../volucer-php-sdk",
-                "reference": "757f156d1fe7c273eeab1a7b84e52e4e5288c5c1"
+                "reference": "d2019ec1cce476834887da05646555efc0335713"
             },
             "require": {
                 "ext-hash": "*",

@@ -10,6 +10,10 @@ Version numbers follow `sailantis/volucer-worker`, and `dev-main` is aliased to
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-02
+
+No code changes. This release tracks `sailantis/volucer-worker` 0.5.0 and widens the worker requirement to `^0.5`.
+
 ## [0.4.2] - 2026-11-16
 
 First tagged release.
