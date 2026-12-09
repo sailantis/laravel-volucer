@@ -6,9 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Version numbers follow `sailantis/volucer-worker`, and `dev-main` is aliased to
-`0.4.x-dev` to match.
+`0.7.x-dev` to match.
 
 ## [Unreleased]
+
+### Added
+
+- **gRPC support.** The same worker serves HTTP and gRPC, identifying gRPC calls by content type.
+  Register services in `grpc-services.php`. The adapter resolves handlers through Laravel's
+  container and delegates calls to `sailantis/volucer-worker`'s `ServiceDispatcher`, which removes
+  message framing, parses requests into the method's `protoc`-generated request class, and frames
+  replies.
+- gRPC calls use the same per-request state reset as HTTP requests, including scoped bindings,
+  resolved facades, the `request` binding, and superglobals. Handlers run within the booted
+  application.
+- `Volucer\Grpc\ServiceDispatcher` is registered as a container singleton. Applications can use it
+  to register services from a provider or load them from `grpc-services.php`.
+
+### Changed
+
+- Requires `sailantis/volucer-worker` `^0.7` for the dispatcher and shared registration loader.
+  Use `dev-main` until that release is tagged.
 
 ## [0.5.0] - 2026-12-02
 

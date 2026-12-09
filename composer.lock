@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2a749eb924da92894870eea770d84bdc",
+    "content-hash": "e4f760783a2ea078460552499b3d4e19",
     "packages": [
         {
             "name": "brick/math",
@@ -3104,21 +3104,30 @@
         },
         {
             "name": "sailantis/volucer-worker",
-            "version": "0.5.0",
+            "version": "v0.7.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/sailantis/volucer-php-sdk.git",
+                "reference": "227b271e3327b008d52adfc2924c8034670349cb"
+            },
             "dist": {
-                "type": "path",
-                "url": "../volucer-php-sdk",
-                "reference": "d2019ec1cce476834887da05646555efc0335713"
+                "type": "zip",
+                "url": "https://api.github.com/repos/sailantis/volucer-php-sdk/zipball/227b271e3327b008d52adfc2924c8034670349cb",
+                "reference": "227b271e3327b008d52adfc2924c8034670349cb",
+                "shasum": ""
             },
             "require": {
                 "ext-hash": "*",
                 "ext-json": "*",
                 "php": ">=8.2"
             },
+            "require-dev": {
+                "google/protobuf": "^4.31 || ^5.0"
+            },
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "0.4.x-dev"
+                    "dev-main": "0.9.x-dev"
                 }
             },
             "autoload": {
@@ -3126,16 +3135,7 @@
                     "Volucer\\": "src/"
                 }
             },
-            "autoload-dev": {
-                "psr-4": {
-                    "Volucer\\Tests\\": "tests/"
-                }
-            },
-            "scripts": {
-                "test": [
-                    "php tests/run.php"
-                ]
-            },
+            "notification-url": "https://packagist.org/downloads/",
             "license": [
                 "MIT"
             ],
@@ -3151,9 +3151,7 @@
                 "issues": "https://github.com/sailantis/volucer-php-sdk/issues",
                 "source": "https://github.com/sailantis/volucer-php-sdk"
             },
-            "transport-options": {
-                "relative": true
-            }
+            "time": "2026-12-09T02:40:00+00:00"
         },
         {
             "name": "symfony/clock",
@@ -7534,7 +7532,9 @@
     ],
     "aliases": [],
     "minimum-stability": "dev",
-    "stability-flags": {},
+    "stability-flags": {
+        "sailantis/volucer-worker": 20
+    },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {

@@ -6,22 +6,24 @@
     "keywords": ["volucer", "laravel", "worker", "application-server", "php-fpm"],
     "require": {
         "php": ">=8.2",
-        "sailantis/volucer-worker": "^0.5",
+        "sailantis/volucer-worker": "^0.7 || dev-main",
         "illuminate/contracts": "^11.0 || ^12.0",
         "illuminate/http": "^11.0 || ^12.0",
-        "illuminate/routing": "^11.0 || ^12.0"
+        "illuminate/routing": "^11.0 || ^12.0",
+        "psr/log": "^1.0 || ^2.0 || ^3.0"
     },
     "require-dev": {
         "laravel/framework": "^11.0 || ^12.0",
         "phpunit/phpunit": "^10.5"
     },
+    "suggest": {
+        "google/protobuf": "Needed to serve gRPC: a handler's request and reply classes are protoc-generated messages"
+    },
     "repositories": [
         {
             "type": "path",
             "url": "../volucer-php-sdk",
-            "options": {
-                "versions": { "sailantis/volucer-worker": "0.5.0" }
-            }
+            "canonical": false
         }
     ],
     "minimum-stability": "dev",
@@ -40,7 +42,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.4.x-dev"
+            "dev-main": "0.7.x-dev"
         }
     }
 }

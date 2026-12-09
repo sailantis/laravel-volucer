@@ -7,12 +7,13 @@ namespace Sailantis\LaravelVolucer;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request as LaravelRequest;
 use Illuminate\Support\Facades\Facade;
+use Sailantis\LaravelVolucer\Grpc\GrpcWorker;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
+use Volucer\Grpc\ServiceDispatcher;
 use Volucer\Request as VolucerRequest;
 use Volucer\Response as VolucerResponse;
 use Volucer\Worker;
 use Throwable;
-
 
 /**
  * Serve a Laravel application from a volucer worker.
@@ -43,29 +44,65 @@ use Throwable;
  *
  * What is **not** done is re-running the bootstrap. A warm container is the whole point: a Laravel
  * boot is milliseconds and redoing it per request is the deployment model this exists to replace.
+ *
+ * ## gRPC
+ *
+ * The same loop answers gRPC calls, because volucer picks a protocol by content type rather than
+ * by a second process or port. The handler is registered on the worker by {@see run()}, and the
+ * reset above runs after a call exactly as after a page — a handler runs inside the booted
+ * application, so what one leaves behind must not answer the other.
  */
 final class WorkerRunner
 {
     private readonly RequestFactory $requests;
 
+    /** The gRPC half, built on first use so it can carry this runner's reset. */
+    private ?GrpcWorker $grpc = null;
+
     /**
-     * @param list<string>|null $trustedProxies
+     * @param list<string>|null   $trustedProxies
+     * @param ServiceDispatcher|null $grpcDispatcher The application's gRPC services, or null for a
+     *                                               worker that serves none.
      */
     public function __construct(
         private readonly Kernel $kernel,
         private readonly ResettableContainer $app,
         private readonly ?array $trustedProxies = null,
         ?RequestFactory $requests = null,
+        private readonly ?ServiceDispatcher $grpcDispatcher = null,
     ) {
         $this->requests = $requests ?? new RequestFactory();
     }
 
     /**
+     * The gRPC half, wired to this runner's reset.
+     *
+     * Null when the application registered no dispatcher. The reset is shared rather than
+     * duplicated: a call runs inside the booted application exactly as a page request does, so
+     * whatever one leaves behind must not answer the other.
+     */
+    public function grpc(): ?GrpcWorker
+    {
+        if ($this->grpcDispatcher === null) {
+            return null;
+        }
+
+        return $this->grpc ??= new GrpcWorker($this->grpcDispatcher, function (): void {
+            $this->reset();
+        });
+    }
+
+    /**
      * Serve requests until the server closes the channel.
+     *
+     * A gRPC call is identified by its content type, so both protocols share this one loop; the
+     * registration below only decides who answers a call.
      */
     public function run(?Worker $worker = null): void
     {
         $worker ??= Worker::connect();
+
+        $this->grpc()?->register($worker);
 
         $worker->run(function (VolucerRequest $request, Worker $worker): VolucerResponse {
             try {

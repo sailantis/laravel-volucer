@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Sailantis\LaravelVolucer;
 
 use Illuminate\Support\ServiceProvider;
+use Sailantis\LaravelVolucer\Grpc\ServiceRegistry;
+use Volucer\Grpc\ServiceDispatcher;
 
 /**
  * Wires the runner from the application container.
@@ -20,6 +22,14 @@ final class LaravelVolucerServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/volucer.php', 'volucer');
 
+        $this->app->singleton(ServiceDispatcher::class, function ($app): ServiceDispatcher {
+            // `basePath()` is the Foundation application's; a package registered on a bare
+            // container (a console test, say) still works, with the worker's own directory.
+            $root = method_exists($app, 'basePath') ? (string) $app->basePath() : (string) getcwd();
+
+            return ServiceRegistry::load($app, $root);
+        });
+
         $this->app->singleton(WorkerRunner::class, function ($app): WorkerRunner {
             /** @var array<string, mixed> $config */
             $config = $app['config']->get('volucer', []);
@@ -28,6 +38,7 @@ final class LaravelVolucerServiceProvider extends ServiceProvider
                 $app->make(\Illuminate\Contracts\Http\Kernel::class),
                 $app,
                 self::trustedProxies($config),
+                grpcDispatcher: $app->make(ServiceDispatcher::class),
             );
         });
     }

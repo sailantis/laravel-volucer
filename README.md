@@ -116,18 +116,110 @@ return [
 tell a proxy from a client; the server has already resolved the forwarded address where it was
 configured to, and believing a header by default is how a client chooses its own `ip()`.
 
+## gRPC
+
+The same worker serves HTTP and gRPC requests. It identifies gRPC calls by content type and
+dispatches them through the existing worker loop.
+
+Create `grpc-services.php` in the project root, beside `artisan`:
+
+```php
+<?php
+// grpc-services.php
+
+use Volucer\Grpc\ServiceDispatcher;
+
+return static function (ServiceDispatcher $rpc): void {
+    $rpc->service('greeter.v1.Greeter', \App\Grpc\GreeterService::class);
+};
+```
+
+The service name is the first path segment, formed from the `.proto` package and service. The
+handler class is resolved through Laravel's container, like a controller.
+
+Implement the handler as a class with a public method whose first parameter is the call's
+`Volucer\Grpc\Context`. The dispatcher processes the gRPC framing and request message before
+calling the method:
+
+```php
+<?php
+namespace App\Grpc;
+
+use Volucer\Grpc\Context;
+use Volucer\Grpc\GrpcStatusException;
+use Greeter\V1\HelloReply;
+use Greeter\V1\HelloRequest;
+
+final class GreeterService
+{
+    public function SayHello(Context $ctx, HelloRequest $in): HelloReply
+    {
+        if ($in->getName() === '') {
+            // This status is returned to the client. Other exceptions are logged and mapped to INTERNAL.
+            throw GrpcStatusException::invalidArgument('name must not be empty');
+        }
+
+        return new HelloReply(['message' => 'Hello ' . $in->getName()]);
+    }
+}
+```
+
+`HelloRequest` and `HelloReply` are `protoc` output:
+
+```console
+protoc --php_out=app/Grpc/gen greeter.proto
+```
+
+Generated message classes require a protobuf runtime, provided by the Composer package
+`google/protobuf` or `ext-protobuf`. This package lists the runtime as a suggestion rather than a
+requirement, so applications serving only HTTP pages do not need to install it. `protoc` writes a
+`GPBMetadata\` descriptor class beside each message class, so map both namespaces in
+`composer.json`:
+
+```json
+"autoload": {
+    "psr-4": {
+        "App\\": "app/",
+        "Greeter\\": "app/Grpc/gen/Greeter/",
+        "GPBMetadata\\": "app/Grpc/gen/GPBMetadata/"
+    }
+}
+```
+
+Configure the backend to allow each gRPC service it serves. Use `grpc_services` to list service
+names, or configure `grpc_proto` or `grpc_serve_any` instead:
+
+```toml
+[backends.laravel]
+kind = "worker"
+command = "php volucer-worker.php"
+workers = 8
+grpc_services = ["greeter.v1.Greeter"]
+# Alternatively: grpc_proto = ["greeter.proto"]   /   grpc_serve_any = true
+```
+
+**Request lifecycle.** A gRPC call runs in the same booted application as an HTTP request. After
+each call, the bridge clears per-request state: `forgetScopedInstances()`,
+`Facade::clearResolvedInstances()`, the `request` binding, and the superglobals. The container
+resolves a handler once during registration, so services that need per-call dependencies should
+resolve them from the container while handling each call rather than in the constructor.
+
+The call's `Context` exposes its metadata (`$ctx->metadataValue('authorization')`), peer address,
+cookies, and TLS state. Browser sessions are not initialized for gRPC calls; use
+`$ctx->cookies()` to access cookie values supplied with the call.
+
 ## Tests
 
 ```console
 composer test
 ```
 
-16 tests. Two drive a **real `volucer` binary with a real worker process**, because the two things
-that can go wrong here — a reset that never ran, a form body that never arrived — are exactly what a
-self-consistent fixture cannot see.
+The suite includes 29 tests. Two integration tests launch a `volucer` binary and a worker process
+to verify request-state reset and form-body delivery.
 
-They skip without a binary and are found at `VOLUCER_BIN` or `../volucer/target/debug/volucer`.
-`VOLUCER_E2E=1` makes a skip a failure, which is what CI sets.
+The integration tests use the executable specified by `VOLUCER_BIN`, or default to
+`../volucer/target/debug/volucer`; they are skipped if it is unavailable. Set `VOLUCER_E2E=1` to
+fail when these tests are skipped; CI enables this setting.
 
 ## What this package does not do
 
@@ -138,3 +230,5 @@ They skip without a binary and are found at `VOLUCER_BIN` or `../volucer/target/
 - **`octane:start --server=volucer`.** That needs the upstream change described above; until then a
   deployment runs the entry point directly under `[backends.…]`.
 - **`multipart/form-data` uploads.**
+- **Server-streaming gRPC.** Each call is one message in and one out. `RESPONSE` declares `body_len`
+  before the body, so a stream cannot be sent at all.
